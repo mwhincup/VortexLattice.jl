@@ -96,7 +96,8 @@ end
 """
     get_wake_velocities!(wake_velocities, surfaces, wakes, ref, fs, Γ,
         additional_velocity, Vte, symmetric, repeated_points, nwake,
-        surface_id, wake_finite_core, wake_shedding_locations, trailing_vortices, xhat)
+        surface_id, wake_finite_core, wake_shedding_locations, trailing_vortices, xhat;
+        free_wake = true)
 
 # Arguments
  - `wake_velocities`: Velocities at the corners of the wake panels in `wakes`
@@ -129,10 +130,16 @@ end
  - `trailing_vortices`: Flags to enable/disable trailing vortices, defaults to
     `true` for each surface
  - `xhat`: Direction in which to shed trailing vortices, defaults to [1, 0, 0]
+
+# Keyword Arguments
+ - `free_wake`: Flag indicating whether the induced velocity of the surfaces and wakes
+    is included (a free wake). With `false` the wake vertices move with the freestream,
+    rotational and additional velocities only (a prescribed wake). Defaults to `true`.
 """
 function get_wake_velocities!(wake_velocities, surfaces, wakes, ref, fs, Γ,
     additional_velocity, Vte, symmetric, repeated_points, nwake,
-    surface_id, wake_finite_core, wake_shedding_locations, trailing_vortices, xhat)
+    surface_id, wake_finite_core, wake_shedding_locations, trailing_vortices, xhat;
+    free_wake = true)
 
     # number of surfaces
     nsurf = length(surfaces)
@@ -214,6 +221,9 @@ function get_wake_velocities!(wake_velocities, surfaces, wakes, ref, fs, Γ,
             if !isnothing(additional_velocity)
                 wake_velocities[isurf][I] += additional_velocity(rc)
             end
+
+            # a prescribed wake moves without the induced velocity
+            free_wake || continue
 
             # induced velocity from each surface and wake
             jΓ = 0 # index for accessing Γ

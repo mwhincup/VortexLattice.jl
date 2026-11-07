@@ -1445,6 +1445,38 @@ end
     CF, CM = body_forces_history(system, surface_history, property_history; frame=Wind())
 end
 
+@testset "Unsteady Vortex Lattice Method - Shed Fraction and Prescribed Wake" begin
+
+    ref = Reference(4.0, 1.0, 4.0, [0.25, 0.0, 0.0], 1.0)
+    grid, ratio = wing_to_grid([0.0, 0.0], [-2.0, 2.0], [0.0, 0.0], [1.0, 1.0], [0.0, 0.0],
+        [0.0, 0.0], 8, 2; spacing_s = Uniform(), spacing_c = Uniform())
+    _, _, surface = grid_to_surface_panels(grid; ratios = ratio)
+    fs = Freestream(1.0, 3.0*pi/180, 0.0, zeros(3))
+    dt = fill(0.25, 12)
+    lift(r) = body_forces_history(r[1], r[2], r[3]; frame = Wind())[1][end][3]
+
+    # eta: the default is the former hard-coded 0.25, and the keyword is used
+    r0 = unsteady_analysis([surface], ref, fs, dt)
+    @test lift(unsteady_analysis([surface], ref, fs, dt; eta = 0.25)) == lift(r0)
+    @test !isapprox(lift(unsteady_analysis([surface], ref, fs, dt; eta = 0.5)), lift(r0); rtol = 1e-6)
+
+    # prescribed wake: row k (1 = newest) ends at the trailing edge + (k + eta) V dt
+    eta = 0.3
+    r = unsteady_analysis([surface], ref, fs, dt; eta, free_wake = false)
+    wake = r[4][end][1]
+    V = VortexLattice.freestream_velocity(fs)
+    @test size(wake, 1) == length(dt)
+    for k in axes(wake, 1), j in axes(wake, 2)
+        rte = VortexLattice.bottom_left(surface[end, j])
+        @test isapprox(VortexLattice.bottom_left(wake[k, j]), rte + (k + eta)*V*dt[1]; atol = 1e-12)
+    end
+
+    # the free wake (the default) is deformed by its own induced velocity
+    wfree = unsteady_analysis([surface], ref, fs, dt; eta)[4][end][1]
+    @test maximum(norm(VortexLattice.bottom_left(wfree[k, j]) - VortexLattice.bottom_left(wake[k, j]))
+        for k in axes(wake, 1), j in axes(wake, 2)) > 1e-6
+end
+
 @testset "OpenVSP Geometry Import" begin
     Sref = 45.0
     cref = 2.5

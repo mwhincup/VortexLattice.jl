@@ -235,6 +235,14 @@ step.
  - `wake_finite_core`: Flag for each wake indicating whether the finite core
     model should be enabled when calculating the wake's influence on itself and
     surfaces/wakes with the same surface ID.  Defaults to `true` for each surface.
+ - `eta`: Time step fraction used to define separation between trailing
+    edge and wake shedding location.  Typical values range from 0.2-0.3.
+    Defaults to `0.25`.
+ - `free_wake`: Flag indicating whether the wake is convected with the velocity
+    it induces on itself (and the surfaces induce on it), i.e. a free wake. With
+    `false` the wake vertices move with the freestream, rotational and additional
+    velocities only (a prescribed wake: a wake left in still air, as in linear
+    unsteady theory). Defaults to `true`.
  - `save`: Time indices at which to save the time history, defaults to `1:length(dx)`
  - `calculate_influence_matrix`: Flag indicating whether the aerodynamic influence
     coefficient matrix needs to be calculated.  Re-using the same AIC matrix
@@ -286,6 +294,8 @@ function unsteady_analysis!(system, surfaces, ref, fs, dt;
     wake_finite_core = fill(true, length(system.surfaces)),
     additional_velocity = nothing,
     fcore = (c, Δs) -> 1e-3,
+    eta = 0.25,
+    free_wake = true,
     save = 1:length(dt),
     calculate_influence_matrix = true,
     near_field_analysis = true,
@@ -391,7 +401,8 @@ function unsteady_analysis!(system, surfaces, ref, fs, dt;
                 additional_velocity,
                 repeated_points,
                 nwake = iwake,
-                eta = 0.25,
+                eta,
+                free_wake,
                 calculate_influence_matrix = first_step && calculate_influence_matrix,
                 near_field_analysis = it in save || (last_step && near_field_analysis),
                 derivatives = last_step && derivatives)
@@ -400,7 +411,8 @@ function unsteady_analysis!(system, surfaces, ref, fs, dt;
                 additional_velocity,
                 repeated_points,
                 nwake = iwake,
-                eta = 0.25,
+                eta,
+                free_wake,
                 calculate_influence_matrix = first_step && calculate_influence_matrix,
                 near_field_analysis = it in save || (last_step && near_field_analysis),
                 derivatives = last_step && derivatives)
@@ -450,6 +462,9 @@ unsteady vortex lattice method system of equations.
  - `nwake`: Number of wake panels in the chordwise direction for each surface.
  - `eta`: Time step fraction used to define separation between trailing
     edge and wake shedding location.  Typical values range from 0.2-0.3.
+ - `free_wake`: Flag indicating whether the wake is free (convected with its own
+    and the surfaces' induced velocity) or prescribed (freestream, rotational and
+    additional velocity only). Defaults to `true`.
  - `calculate_influence_matrix`: Flag indicating whether the aerodynamic influence
     coefficient matrix needs to be calculated. If argument `surfaces` is provided
     the influence matrix will always be recalculated.
@@ -470,6 +485,7 @@ function propagate_system!(system, surfaces, fs, dt;
     repeated_points,
     nwake,
     eta,
+    free_wake = true,
     calculate_influence_matrix,
     near_field_analysis,
     derivatives)
@@ -624,7 +640,7 @@ function propagate_system!(system, surfaces, fs, dt;
     get_wake_velocities!(wake_velocities, current_surfaces,
         wakes, ref, fs, Γ, additional_velocity, Vte, symmetric,
         repeated_points, nwake, surface_id, wake_finite_core,
-        wake_shedding_locations, trailing_vortices, xhat)
+        wake_shedding_locations, trailing_vortices, xhat; free_wake)
 
     # shed additional wake panel (and translate existing wake panels)
     shed_wake!(wakes, wake_shedding_locations, wake_velocities,
